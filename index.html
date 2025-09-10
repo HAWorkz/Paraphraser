@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>HA Works — Paraphraser</title>
+  <style>
+    /* Light aesthetic, Arial font as requested */
+    :root{--bg1:#f8fafc;--bg2:#ffffff;--glass:rgba(255,255,255,0.7);--muted:#555;--accent1:#38bdf8;--accent2:#818cf8}
+    html,body{height:100%;margin:0;font-family:Arial, sans-serif;background:linear-gradient(180deg,var(--bg1),var(--bg2));color:#111}
+    .stage{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:28px}
+    .card{width:100%;max-width:1100px;border-radius:16px;padding:20px;background:var(--glass);box-shadow:0 6px 18px rgba(0,0,0,0.08);backdrop-filter: blur(8px);border:1px solid rgba(0,0,0,0.05)}
+    header{display:flex;gap:16px;align-items:center}
+    .logo{width:64px;height:64px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;background:linear-gradient(135deg,var(--accent1),var(--accent2));}
+    h1{margin:0;font-size:20px}
+    p.lead{margin:0;color:var(--muted);font-size:13px}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+    textarea{width:100%;min-height:260px;padding:14px;border-radius:12px;border:1px solid rgba(0,0,0,0.1);background:#fff;color:#111;resize:vertical;font-family:Arial, sans-serif}
+    .controls{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+    select,input[type=text]{padding:8px;border-radius:8px;border:1px solid rgba(0,0,0,0.1);background:#fff;color:#111;font-family:Arial, sans-serif}
+    button{background:linear-gradient(90deg,var(--accent1),var(--accent2));border:none;padding:10px 14px;border-radius:10px;color:#fff;cursor:pointer;font-weight:700;font-family:Arial, sans-serif}
+    button.ghost{background:transparent;border:1px solid rgba(0,0,0,0.1);color:var(--muted)}
+    .meta{display:flex;justify-content:space-between;align-items:center;margin-top:10px;color:var(--muted);font-size:13px}
+    .footer{margin-top:14px;color:var(--muted);font-size:13px;text-align:center}
+    .hint{color:var(--muted);font-size:13px;margin-top:8px}
+    @media (max-width:900px){.grid{grid-template-columns:1fr}.logo{width:56px;height:56px}}
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="card">
+      <header>
+        <div class="logo">HA</div>
+        <div>
+          <h1>HA Works</h1>
+          <p class="lead">Light, client-side paraphraser with optional direct OpenAI calls. Paste an API key inside this HTML file if you prefer embedding it.</p>
+        </div>
+        <div style="margin-left:auto;color:var(--muted);font-size:13px">Local & client-side • No server required</div>
+      </header>
+
+      <div class="grid">
+        <div>
+          <label class="small">Original text</label>
+          <textarea id="input" placeholder="Paste or type your text here..."></textarea>
+
+          <div class="controls">
+            <select id="mode">
+              <option value="built">Built-in (offline)</option>
+              <option value="openai">OpenAI (one-time API)</option>
+            </select>
+
+            <select id="tone">
+              <option value="neutral">Neutral</option>
+              <option value="formal">Formal</option>
+              <option value="casual">Casual</option>
+              <option value="concise">Concise</option>
+              <option value="expanded">Expanded</option>
+            </select>
+
+            <select id="strength">
+              <option value="1">1 — minor</option>
+              <option value="2" selected>2 — moderate</option>
+              <option value="3">3 — strong</option>
+            </select>
+
+            <div style="margin-left:auto;display:flex;gap:8px">
+              <button id="paraphrase">Paraphrase</button>
+              <button id="swap" class="ghost">Swap</button>
+            </div>
+          </div>
+
+          <div class="hint">If you want to embed an API key directly into this HTML file, edit the <code>EMBED_API_KEY</code> variable in the script section (see the comment near the top of the script). Leaving it empty will show the API input field instead.</div>
+
+          <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+            <input id="apiKey" type="text" placeholder="sk-... (optional)" style="flex:1;" />
+            <button id="storeKey" class="ghost">Store Key</button>
+            <button id="clearKey" class="ghost">Clear Key</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="small">Paraphrased output</label>
+          <textarea id="output" readonly placeholder="Paraphrase will appear here..."></textarea>
+
+          <div class="meta">
+            <div id="reading">Words: 0</div>
+            <div style="display:flex;gap:8px">
+              <button id="copy" class="ghost">Copy</button>
+              <button id="download" class="ghost">Download .txt</button>
+              <button id="clear" class="ghost">Clear</button>
+            </div>
+          </div>
+
+          <div id="status" class="hint" style="margin-top:8px"></div>
+        </div>
+      </div>
+
+      <div class="footer">This file runs entirely in your browser. OpenAI requests (if used) are sent directly from your browser to OpenAI.</div>
+    </div>
+  </div>
+
+  <script>
+    /* -----------------------------
+       PASTE YOUR API KEY HERE (optional)
+       Replace the empty string with your key if you want the key embedded directly in the file.
+       Example: const EMBED_API_KEY = 'sk-...';
+       Leaving it empty ('') shows the input box and keeps the key client-side only.
+       ----------------------------- */
+    const EMBED_API_KEY = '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';
+
+    // Lightweight paraphraser + OpenAI one-time API flow
+    const synonyms = {
+      "quick": ["fast","swift","rapid"],
+      "important": ["crucial","vital","essential"],
+      "use": ["utilize","employ","make use of"],
+      "help": ["assist","aid","support"],
+      "change": ["modify","alter","revise"],
+      "show": ["display","present","reveal"],
+      "people": ["individuals","users","persons"]
+    };
+    function pick(a){ return a[Math.floor(Math.random()*a.length)]; }
+
+    function simpleParaphrase(text, tone='neutral', strength=2){
+      if(!text || !text.trim()) return '';
+      const sentences = text.replace(/\n+/g,' ').split(/(?<=[.!?])\s+/);
+      const out = sentences.map(s=>{
+        const words = s.split(/(\b)/);
+        for(let i=0;i<words.length;i++){
+          const w = words[i].toLowerCase().replace(/[^a-z']/g,'');
+          if(w.length>2 && synonyms[w] && Math.random() < 0.4*strength){
+            let rep = pick(synonyms[w]);
+            if(/^[A-Z]/.test(words[i])) rep = rep.charAt(0).toUpperCase()+rep.slice(1);
+            words[i] = words[i].replace(new RegExp(w,'i'), rep);
+          }
+        }
+        let joined = words.join('');
+        if(strength>1 && joined.length>40 && Math.random()<0.35){
+          const parts = joined.split(/,\s+/);
+          if(parts.length>1) joined = parts.slice(1).join(', ') + ', ' + parts[0];
+        }
+        if(tone==='casual') joined = joined.replace(/\bis not\b/gi, "isn't").replace(/\bdo not\b/gi, "don't");
+        if(tone==='formal') joined = joined.replace(/\bI'm\b/gi, "I am").replace(/\bcan't\b/gi, "cannot");
+        if(tone==='concise') joined = joined.replace(/\b(in order to|in order that|the fact that)\b/gi, '');
+        if(tone==='expanded' && Math.random()<0.25) joined += ' For example, it can be applied in many situations.';
+        return joined.trim();
+      });
+      return out.join(' ');
+    }
+
+    async function openaiParaphrase(text,tone,strength,key){
+      if(!key) throw new Error('No API key provided');
+      const prompt = `Paraphrase the following text in a ${tone} tone with strength ${strength} (1=minor edits,3=major rewrite). Keep meaning identical, vary sentence structure and word choice.\n\nText:\n"""${text}\n"""`;
+      const url = 'https://api.openai.com/v1/chat/completions';
+      const body = { model: 'gpt-4o-mini', messages:[{role:'system',content:'You are a helpful paraphrasing assistant.'},{role:'user',content:prompt}], temperature:0.7, max_tokens:1500 };
+      const res = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+key}, body: JSON.stringify(body) });
+      if(!res.ok){ const t = await res.text(); throw new Error('OpenAI error: '+res.status+' '+t); }
+      const json = await res.json();
+      return json.choices && json.choices[0] && (json.choices[0].message?.content || json.choices[0].text) || '';
+    }
+
+    // UI wiring
+    const inputEl = document.getElementById('input');
+    const outputEl = document.getElementById('output');
+    const parBtn = document.getElementById('paraphrase');
+    const copyBtn = document.getElementById('copy');
+    const clearBtn = document.getElementById('clear');
+    const swapBtn = document.getElementById('swap');
+    const downloadBtn = document.getElementById('download');
+    const modeSel = document.getElementById('mode');
+    const toneSel = document.getElementById('tone');
+    const strengthSel = document.getElementById('strength');
+    const apiKeyEl = document.getElementById('apiKey');
+    const status = document.getElementById('status');
+    const reading = document.getElementById('reading');
+    const storeKeyBtn = document.getElementById('storeKey');
+    const clearKeyBtn = document.getElementById('clearKey');
+
+    // If developer embedded a key, prefill the input and auto-store it in sessionStorage.
+    if(EMBED_API_KEY && EMBED_API_KEY.trim()){
+      sessionStorage.setItem('oneTimeKey', EMBED_API_KEY.trim());
+      apiKeyEl.value = '[embedded]';
+      apiKeyEl.disabled = true;
+      storeKeyBtn.style.display = 'none';
+      clearKeyBtn.style.display = 'none';
+      status.textContent = 'Using embedded API key from the HTML file.';
+    }
+
+    function updateCounts(){
+      const words = outputEl.value.trim().split(/\s+/).filter(Boolean).length;
+      reading.textContent = 'Words: '+words;
+    }
+
+    parBtn.addEventListener('click', async ()=>{
+      const text = inputEl.value;
+      if(!text.trim()){ status.textContent = 'Please paste or type some text to paraphrase.'; return; }
+      status.textContent = 'Working...'; parBtn.disabled = true;
+      try{
+        const tone = toneSel.value; const strength = Number(strengthSel.value);
+        if(modeSel.value === 'openai'){
+          const key = sessionStorage.getItem('oneTimeKey') || apiKeyEl.value.trim();
+          if(!key || key === '[embedded]'){
+            // if embedded key was used but sessionStorage was cleared, fallback to EMBED_API_KEY
+            if(EMBED_API_KEY && EMBED_API_KEY.trim()){
+              sessionStorage.setItem('oneTimeKey', EMBED_API_KEY.trim());
+            }
+          }
+          const keyToUse = sessionStorage.getItem('oneTimeKey') || (apiKeyEl.value.trim() || (EMBED_API_KEY||'').trim());
+          if(!keyToUse) throw new Error('OpenAI mode selected — please paste your API key and click Store Key or embed it in the file.');
+          const res = await openaiParaphrase(text,tone,strength,keyToUse);
+          outputEl.value = res;
+          // clear stored key if used (optional behavior retained)
+          if(sessionStorage.getItem('oneTimeKey') && EMBED_API_KEY === ''){ sessionStorage.removeItem('oneTimeKey'); status.textContent = 'Done. Stored key cleared.'; }
+        } else {
+          outputEl.value = simpleParaphrase(text,tone,strength);
+          status.textContent = 'Done.';
+        }
+        updateCounts();
+      }catch(err){ status.textContent = 'Error: '+err.message; }
+      finally{ parBtn.disabled = false; }
+    });
+
+    copyBtn.addEventListener('click', ()=>{ navigator.clipboard.writeText(outputEl.value).then(()=>{ status.textContent='Copied to clipboard.'; }, ()=>{ status.textContent='Copy failed.'; }); });
+    clearBtn.addEventListener('click', ()=>{ outputEl.value=''; inputEl.value=''; status.textContent='Cleared.'; updateCounts(); });
+    swapBtn.addEventListener('click', ()=>{ const a = inputEl.value; inputEl.value = outputEl.value; outputEl.value = a; updateCounts(); status.textContent='Swapped input/output.'; });
+    downloadBtn.addEventListener('click', ()=>{ const blob=new Blob([outputEl.value],'text/plain'); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='paraphrase.txt'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url); status.textContent='Downloaded.'; });
+
+    storeKeyBtn.addEventListener('click', ()=>{
+      const key = apiKeyEl.value.trim();
+      if(!key){ status.textContent='Paste a valid API key first.'; return; }
+      sessionStorage.setItem('oneTimeKey', key);
+      apiKeyEl.value='';
+      status.textContent='One-time API key stored for this session.';
+    });
+    clearKeyBtn.addEventListener('click', ()=>{ sessionStorage.removeItem('oneTimeKey'); status.textContent='Stored key cleared.'; });
+
+    // demo filler
+    inputEl.value = "This is a HA Works paraphraser demo using Arial font. Paste long texts here for testing. For best-quality rewrites, choose OpenAI mode and embed or store your API key.";
+  </script>
+</body>
+</html>
